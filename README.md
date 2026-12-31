@@ -19,7 +19,7 @@ A privacy-first, mobile-friendly pastel "year in pixels" tracking web app built 
 
 ## Quick Start
 
-1. Open the page: [Pastel Pixels](https://https://its-shrestha.github.io/pastel-pixels/)
+1. Open the page: [Pastel Pixels](https://its-shrestha.github.io/pastel-pixels/)
 2. Open the reminder modal if you want to test notifications or download the `.ics` calendar alarm.
 3. Happy tracking! Use the Update button to save your progress into your local storage.
 
