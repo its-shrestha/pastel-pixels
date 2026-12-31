@@ -196,7 +196,7 @@
           </svg>
         </div>
         <div>
-          <h1 class="font-display font-bold text-xl leading-tight text-plum tracking-tight">Pixel Tracker</h1>
+          <h1 class="font-display font-bold text-xl leading-tight text-plum tracking-tight">Pastel Pixels</h1>
           <p class="text-[11px] font-semibold text-plum-muted leading-none mt-0.5" id="yearSubtitle">2026 • Year in Pixels</p>
         </div>
       </div>
@@ -1120,7 +1120,7 @@
           updatePermissionBadge();
         }
         if (perm === 'granted') {
-          fireBrowserNotification('Pixel Tracker ✨', `Hey! Time to log "${getCurrentSheet().title}" 💖`);
+          fireBrowserNotification('Pastel Pixels', `Hey! Time to log "${getCurrentSheet().title}" 💖`);
           showToast('Test notification sent!', '🔔');
         } else {
           showToast('Notifications blocked — try the .ics alarm!', '⚠️');
@@ -1155,18 +1155,18 @@
         const icsContent = [
           'BEGIN:VCALENDAR',
           'VERSION:2.0',
-          'PRODID:-//Pixel Tracker//Daily Reminder//EN',
+          'PRODID:-//Pastel Pixels//Daily Reminder//EN',
           'BEGIN:VEVENT',
           `UID:pixel-tracker-${Date.now()}@local`,
           `DTSTAMP:${y}${m}${d}T${hh}${mm}00Z`,
           `DTSTART:${dtStart}`,
           'RRULE:FREQ=DAILY',
-          `SUMMARY:Log your Pixel Tracker (${sheetName})`,
+          `SUMMARY:Log your Pastel Pixels (${sheetName})`,
           'DESCRIPTION:Time to tap your pixel for today! Keep your streak cute and glowing.',
           'BEGIN:VALARM',
           'TRIGGER:-PT0M',
           'ACTION:DISPLAY',
-          'DESCRIPTION:Pixel Tracker daily check-in!',
+          'DESCRIPTION:Pastel Pixel daily check-in!',
           'END:VALARM',
           'END:VEVENT',
           'END:VCALENDAR'
@@ -1200,7 +1200,7 @@
             state.notif.lastNotifiedDate = todayStr;
             saveToStorage(false);
             fireBrowserNotification(
-              'Pixel Tracker Check-in ✨',
+              'Pastel Pixel Check-in ✨',
               `You haven't logged today yet! Tap "${getCurrentSheet().title}" 💖`
             );
           }
