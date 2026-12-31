@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <title>Pixel Tracker ✨</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Quicksand & Nunito -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#FFF9F7',
+            blush: '#FAF4F6',
+            plum: {
+              DEFAULT: '#6C376C',
+              dark: '#542954',
+              soft: '#F0E4F0',
+              muted: '#9B759B'
+            }
+          },
+          fontFamily: {
+            sans: ['Nunito', 'Quicksand', 'system-ui', 'sans-serif'],
+            display: ['Quicksand', 'Nunito', 'system-ui', 'sans-serif']
+          },
+          boxShadow: {
+            soft: '0 8px 24px -6px rgba(108, 55, 108, 0.10)',
+            card: '0 4px 16px -4px rgba(108, 55, 108, 0.08)',
+            pill: '0 3px 10px -2px rgba(108, 55, 108, 0.18)'
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --cell-size: 28px;
+      --header-h: 28px;
+      --day-col-w: 32px;
+      --cell-gap: 4px;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #FFF9F7;
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(247, 214, 224, 0.45) 0%, transparent 40%),
+        radial-gradient(circle at 88% 18%, rgba(226, 212, 240, 0.45) 0%, transparent 42%),
+        radial-gradient(circle at 50% 95%, rgba(212, 240, 228, 0.35) 0%, transparent 45%);
+      color: #4A314A;
+      font-family: 'Nunito', sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    /* Hatched pattern for invalid calendar dates (e.g., Feb 30, Apr 31) */
+    .invalid-cell {
+      background-color: #F3ECF1 !important;
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(108, 55, 108, 0.08),
+        rgba(108, 55, 108, 0.08) 3px,
+        transparent 3px,
+        transparent 6px
+      );
+      border-color: rgba(108, 55, 108, 0.08) !important;
+      cursor: not-allowed;
+    }
+
+    /* Smooth tactile pixel cells */
+    .pixel-cell {
+      width: var(--cell-size);
+      height: var(--cell-size);
+      min-width: var(--cell-size);
+      min-height: var(--cell-size);
+      border-radius: calc(var(--cell-size) * 0.28);
+      border: 1.5px solid rgba(108, 55, 108, 0.12);
+      background-color: #FFFFFF;
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .pixel-cell:active:not(.invalid-cell) {
+      transform: scale(0.84);
+    }
+
+    .pixel-cell.filled {
+      border-color: rgba(108, 55, 108, 0.18);
+      box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.06);
+    }
+
+    .pixel-cell.today-ring {
+      outline: 2.5px solid #6C376C;
+      outline-offset: 1px;
+    }
+
+    /* Grid scroll container */
+    .grid-scroll {
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: #D8BDD8 transparent;
+    }
+
+    .grid-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .grid-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .grid-scroll::-webkit-scrollbar-thumb {
+      background-color: #DEC8DE;
+      border-radius: 9999px;
+    }
+
+    /* Sticky headers inside the grid */
+    .sticky-corner {
+      position: sticky;
+      top: 0;
+      left: 0;
+      z-index: 30;
+      background-color: #FAF4F6;
+    }
+
+    .sticky-month {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background-color: #FAF4F6;
+    }
+
+    .sticky-day {
+      position: sticky;
+      left: 0;
+      z-index: 15;
+      background-color: #FAF4F6;
+    }
+
+    /* Subtle pulse for unsaved changes dot */
+    @keyframes softPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.75; }
+    }
+    .pulse-dot {
+      animation: softPulse 1.8s infinite ease-in-out;
+    }
+
+    /* Toast animation */
+    @keyframes toastIn {
+      0% { transform: translate(-50%, 24px) scale(0.92); opacity: 0; }
+      100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+    }
+    @keyframes toastOut {
+      0% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, 16px) scale(0.94); opacity: 0; }
+    }
+    .toast-enter { animation: toastIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+    .toast-exit { animation: toastOut 0.22s ease forwards; }
+
+    /* Custom modal backdrop */
+    .modal-backdrop {
+      background: rgba(74, 49, 74, 0.32);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<body class="pb-28">
+
+  <!-- Main App Shell -->
+  <div class="max-w-3xl mx-auto px-3 sm:px-5 pt-4">
+
+    <!-- Top Header -->
+    <header class="flex items-center justify-between gap-2 mb-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-plum text-white flex items-center justify-center shadow-pill shrink-0">
+          <!-- Cute 2x2 pixel grid icon -->
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="8" height="8" rx="2.5" fill="#F8C8DC"/>
+            <rect x="13" y="3" width="8" height="8" rx="2.5" fill="#D5F0DF"/>
+            <rect x="3" y="13" width="8" height="8" rx="2.5" fill="#E3D1F4"/>
+            <rect x="13" y="13" width="8" height="8" rx="2.5" fill="#FFE0B5"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display font-bold text-xl leading-tight text-plum tracking-tight">Pixel Tracker</h1>
+          <p class="text-[11px] font-semibold text-plum-muted leading-none mt-0.5" id="yearSubtitle">2026 • Year in Pixels</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- Daily Notification Bell Button -->
+        <button id="openNotifBtn" title="Daily Reminders"
+          class="relative w-10 h-10 rounded-2xl bg-white border border-plum/15 text-plum flex items-center justify-center shadow-card active:scale-95 transition">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span id="notifActiveDot" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-white"></span>
+        </button>
+
+        <!-- + New Sheet Button -->
+        <button id="newSheetBtn"
+          class="h-10 px-3.5 rounded-2xl bg-plum hover:bg-plum-dark text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-pill active:scale-95 transition shrink-0">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"/>
+            <line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          <span>New Sheet</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Sheet Navigation Card -->
+    <section class="bg-white/90 backdrop-blur-sm rounded-3xl border border-plum/10 shadow-card px-3 py-2.5 mb-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <!-- Prev Sheet -->
+        <button id="prevSheetBtn" aria-label="Previous sheet"
+          class="w-10 h-10 rounded-2xl bg-blush hover:bg-plum-soft text-plum flex items-center justify-center shrink-0 active:scale-95 transition disabled:opacity-35 disabled:pointer-events-none">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+        </button>
+
+        <!-- Title + Index -->
+        <div class="flex-1 min-w-0 text-center px-1">
+          <div class="flex items-center justify-center gap-1.5">
+            <h2 id="sheetTitle" class="font-display font-bold text-base sm:text-lg text-plum truncate">did i cry today?</h2>
+            <!-- Edit Title Button -->
+            <button id="editTitleBtn" title="Rename sheet"
+              class="p-1 rounded-lg text-plum-muted hover:text-plum hover:bg-plum-soft/60 transition shrink-0">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+              </svg>
+            </button>
+          </div>
+          <div class="flex items-center justify-center gap-2 mt-0.5">
+            <span id="sheetIndex" class="text-[11px] font-bold text-plum-muted bg-blush px-2 py-0.5 rounded-full">1 / 1</span>
+            <span id="sheetStats" class="text-[11px] font-semibold text-plum-muted/90">0 days logged</span>
+          </div>
+        </div>
+
+        <!-- Next Sheet + Delete -->
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="nextSheetBtn" aria-label="Next sheet"
+            class="w-10 h-10 rounded-2xl bg-blush hover:bg-plum-soft text-plum flex items-center justify-center active:scale-95 transition disabled:opacity-35 disabled:pointer-events-none">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"/>
+            </svg>
+          </button>
+          <button id="deleteSheetBtn" title="Delete sheet"
+            class="w-9 h-10 rounded-2xl text-rose-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center active:scale-95 transition">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6"/>
+              <path d="M14 11v6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Color Legend & Brush Panel -->
+    <section class="bg-white/95 rounded-3xl border border-plum/10 shadow-card p-3.5 mb-3.5">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-1.5">
+          <span class="font-display font-bold text-sm text-plum">Color Legend</span>
+          <span class="text-[11px] font-semibold text-plum-muted">(tap to paint)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <!-- Eraser Tool -->
+          <button id="eraserBtn"
+            class="h-8 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1 transition active:scale-95 bg-blush border-plum/15 text-plum">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 20H7L3 16c-.8-.8-.8-2 0-2.8L13.4 2.8c.8-.8 2-.8 2.8 0L21 7.6c.8.8.8 2 0 2.8L11 20"/>
+            </svg>
+            Eraser
+          </button>
+          <!-- Add Color Button -->
+          <button id="addLegendBtn"
+            class="h-8 px-2.5 rounded-xl bg-plum-soft hover:bg-plum/20 text-plum text-xs font-bold flex items-center gap-1 transition active:scale-95">
+            <span>+ Color</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Legend Swatches List -->
+      <div id="legendList" class="flex flex-wrap gap-2">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Quick Add/Edit Legend Drawer (hidden by default) -->
+      <div id="addLegendForm" class="hidden mt-3 pt-3 border-t border-plum/10">
+        <div class="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+          <div class="flex items-center gap-2">
+            <input type="color" id="newSwatchColor" value="#FFD6E0"
+              class="w-10 h-9 rounded-xl border border-plum/15 cursor-pointer bg-white p-0.5 shrink-0" />
+            <div class="flex items-center gap-1 flex-wrap" id="pastelPresets">
+              <!-- Quick preset pastel dots -->
+            </div>
+          </div>
+          <div class="flex items-center gap-2 flex-1">
+            <input type="text" id="newSwatchLabel" maxlength="32" placeholder="Meaning (e.g. happy tears)"
+              class="flex-1 h-9 px-3 rounded-xl bg-blush border border-plum/15 text-xs font-semibold text-plum placeholder:text-plum-muted/60 focus:outline-none focus:ring-2 focus:ring-plum/30" />
+            <button id="saveNewSwatchBtn"
+              class="h-9 px-3.5 rounded-xl bg-plum text-white text-xs font-bold shadow-sm active:scale-95 transition shrink-0">
+              Add
+            </button>
+            <button id="cancelNewSwatchBtn"
+              class="h-9 px-2.5 rounded-xl bg-blush text-plum-muted text-xs font-bold hover:text-plum transition shrink-0">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tracking Grid Card -->
+    <section class="bg-white rounded-3xl border border-plum/10 shadow-soft overflow-hidden">
+      <!-- Grid Toolbar (Zoom & Today indicator) -->
+      <div class="flex items-center justify-between px-3.5 py-2.5 bg-blush/70 border-b border-plum/10">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-plum flex items-center gap-1.5">
+            <span class="inline-block w-2.5 h-2.5 rounded-sm ring-2 ring-plum bg-white"></span>
+            Today
+          </span>
+          <span class="text-[11px] font-semibold text-plum-muted hidden sm:inline">• Tap a filled cell with same color to clear</span>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="flex items-center gap-1 bg-white rounded-2xl p-1 border border-plum/10 shadow-sm">
+          <button id="zoomOutBtn" title="Zoom Out"
+            class="w-7 h-7 rounded-xl hover:bg-blush text-plum flex items-center justify-center font-bold text-base active:scale-90 transition">
+            −
+          </button>
+          <span id="zoomLabel" class="text-[11px] font-bold text-plum w-10 text-center tabular-nums">100%</span>
+          <button id="zoomInBtn" title="Zoom In"
+            class="w-7 h-7 rounded-xl hover:bg-blush text-plum flex items-center justify-center font-bold text-base active:scale-90 transition">
+            +
+          </button>
+          <button id="zoomResetBtn" title="Reset Zoom"
+            class="h-7 px-2 rounded-xl hover:bg-blush text-plum-muted hover:text-plum text-[10px] font-bold active:scale-90 transition border-l border-plum/10 ml-0.5">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Pixel Grid (1-31 Vertical, Jan-Dec Horizontal) -->
+      <div id="gridScrollContainer" class="grid-scroll p-2.5 sm:p-3 max-h-[62vh]">
+        <div id="pixelGrid" class="inline-block bg-blush rounded-2xl p-1.5">
+          <!-- Built dynamically by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Helpful Footer Note -->
+    <p class="text-center text-[11px] font-semibold text-plum-muted mt-4 px-2">
+      Tip: Use the <span class="text-plum font-bold">+ / −</span> zoom buttons or pinch to zoom on small screens. Don't forget to hit <span class="text-plum font-bold">Update</span> below!
+    </p>
+  </div>
+
+  <!-- Sticky Bottom Action Bar: Unsaved indicator + Update Button -->
+  <div class="fixed bottom-0 inset-x-0 z-40 pointer-events-none">
+    <div class="max-w-3xl mx-auto px-4 pb-4 pt-6 bg-gradient-to-t from-[#FFF9F7] via-[#FFF9F7]/90 to-transparent flex items-center justify-between gap-3">
+      <!-- Unsaved Status Pill -->
+      <div id="unsavedBadge" class="pointer-events-auto opacity-0 translate-y-2 transition-all duration-200 flex items-center gap-2 bg-white/95 border border-amber-300/80 text-amber-800 px-3.5 py-2 rounded-2xl shadow-card text-xs font-bold">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 pulse-dot"></span>
+        <span>Unsaved changes</span>
+      </div>
+
+      <!-- Prominent Update Button -->
+      <button id="updateBtn"
+        class="pointer-events-auto h-12 px-6 rounded-2xl bg-plum hover:bg-plum-dark text-white font-display font-bold text-sm sm:text-base shadow-pill flex items-center gap-2 active:scale-95 transition ml-auto">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+          <polyline points="17 21 17 13 7 13 7 21"/>
+          <polyline points="7 3 7 8 15 8"/>
+        </svg>
+        <span>Update</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-plum text-white px-5 py-2.5 rounded-2xl shadow-lg font-bold text-sm flex items-center gap-2 whitespace-nowrap">
+    <span id="toastIcon">✨</span>
+    <span id="toastMsg">Saved!</span>
+  </div>
+
+  <!-- Modal: Create / Rename Sheet -->
+  <div id="sheetModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-plum/10 shadow-soft w-full max-w-sm p-5">
+      <h3 id="sheetModalTitle" class="font-display font-bold text-lg text-plum mb-1">New Tracking Sheet</h3>
+      <p class="text-xs font-semibold text-plum-muted mb-3.5">Give your sheet a cute name to track every day this year.</p>
+      <input type="text" id="sheetModalInput" maxlength="40" placeholder="e.g. did i cry today?, mood, sleep..."
+        class="w-full h-11 px-3.5 rounded-2xl bg-blush border border-plum/20 text-sm font-bold text-plum placeholder:text-plum-muted/60 focus:outline-none focus:ring-2 focus:ring-plum/30 mb-3" />
+      <div class="flex flex-wrap gap-1.5 mb-4" id="quickSheetIdeas">
+        <button type="button" class="idea-chip text-[11px] font-bold bg-blush hover:bg-plum-soft text-plum px-2.5 py-1 rounded-full transition">mood</button>
+        <button type="button" class="idea-chip text-[11px] font-bold bg-blush hover:bg-plum-soft text-plum px-2.5 py-1 rounded-full transition">sleep</button>
+        <button type="button" class="idea-chip text-[11px] font-bold bg-blush hover:bg-plum-soft text-plum px-2.5 py-1 rounded-full transition">water intake</button>
+        <button type="button" class="idea-chip text-[11px] font-bold bg-blush hover:bg-plum-soft text-plum px-2.5 py-1 rounded-full transition">read today?</button>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button id="sheetModalCancel" class="h-10 px-4 rounded-2xl bg-blush text-plum-muted font-bold text-sm hover:text-plum transition">Cancel</button>
+        <button id="sheetModalSave" class="h-10 px-5 rounded-2xl bg-plum text-white font-bold text-sm shadow-pill active:scale-95 transition">Create Sheet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Delete Sheet Confirmation (no native confirm/alert!) -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-plum/10 shadow-soft w-full max-w-xs p-5 text-center">
+      <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center mx-auto mb-3 text-xl">🗑️</div>
+      <h3 class="font-display font-bold text-lg text-plum mb-1">Delete this sheet?</h3>
+      <p id="deleteModalDesc" class="text-xs font-semibold text-plum-muted mb-4">This will permanently remove all colored pixels on this sheet.</p>
+      <div class="flex items-center justify-center gap-2">
+        <button id="deleteCancelBtn" class="flex-1 h-10 rounded-2xl bg-blush text-plum font-bold text-sm transition">Keep it</button>
+        <button id="deleteConfirmBtn" class="flex-1 h-10 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-sm transition active:scale-95">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Daily Notification Settings -->
+  <div id="notifModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-plum/10 shadow-soft w-full max-w-sm p-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🔔</span>
+          <h3 class="font-display font-bold text-lg text-plum">Daily Reminders</h3>
+        </div>
+        <button id="closeNotifBtn" class="w-8 h-8 rounded-xl bg-blush text-plum-muted hover:text-plum flex items-center justify-center font-bold">✕</button>
+      </div>
+
+      <!-- Toggle ON/OFF -->
+      <div class="flex items-center justify-between bg-blush rounded-2xl p-3.5 mb-3">
+        <div>
+          <p class="text-sm font-bold text-plum">Enable daily notif</p>
+          <p class="text-[11px] font-semibold text-plum-muted">Reminds you if today isn't logged</p>
+        </div>
+        <label class="relative inline-flex items-center cursor-pointer">
+          <input type="checkbox" id="notifEnabledToggle" class="sr-only peer">
+          <div class="w-12 h-7 bg-plum/20 rounded-full peer peer-checked:bg-plum transition-colors after:content-[''] after:absolute after:top-1 after:left-1 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 shadow-inner"></div>
+        </label>
+      </div>
+
+      <!-- Time Picker -->
+      <div class="bg-blush rounded-2xl p-3.5 mb-3 flex items-center justify-between gap-2">
+        <div>
+          <p class="text-sm font-bold text-plum">Reminder time</p>
+          <p class="text-[11px] font-semibold text-plum-muted">Local time each day</p>
+        </div>
+        <input type="time" id="notifTimeInput" value="21:00"
+          class="h-10 px-3 rounded-xl bg-white border border-plum/20 text-sm font-bold text-plum focus:outline-none focus:ring-2 focus:ring-plum/30" />
+      </div>
+
+      <!-- Permission status + Test button -->
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <span id="notifPermBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blush text-plum-muted">Permission: Default</span>
+        <button id="testNotifBtn"
+          class="h-9 px-3.5 rounded-xl bg-plum-soft hover:bg-plum/20 text-plum text-xs font-bold active:scale-95 transition">
+          Send Test Notification
+        </button>
+      </div>
+
+      <!-- Friendly note + .ics Daily Alarm backup -->
+      <div class="bg-amber-50/90 border border-amber-200/80 rounded-2xl p-3 mb-4">
+        <p class="text-[11px] font-semibold text-amber-900 leading-relaxed mb-2.5">
+          <strong>Heads up:</strong> Browser notifications work best while this app is open or added to your home screen. Want a <em>bulletproof</em> phone alarm that rings even when the browser is closed? Download a repeating daily calendar event below!
+        </p>
+        <button id="downloadIcsBtn"
+          class="w-full h-9 rounded-xl bg-white border border-amber-300 text-amber-900 font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition hover:bg-amber-100/60">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+          Download .ics Daily Alarm
+        </button>
+      </div>
+
+      <button id="saveNotifBtn"
+        class="w-full h-11 rounded-2xl bg-plum hover:bg-plum-dark text-white font-display font-bold text-sm shadow-pill active:scale-95 transition">
+        Save Reminder Settings
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'pixel_tracker_app_v1';
+      const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const PASTEL_PRESETS = ['#E3D1F4', '#F7B8C8', '#C8EEDB', '#FFE0B5', '#C7E0F7', '#FFF0B8', '#F2D0E2', '#D4F0F0'];
+      const TODAY = new Date();
+      const CURRENT_YEAR = TODAY.getFullYear();
+
+      // Determine valid days in a month for the current year (handles leap years)
+      function getDaysInMonth(monthIdx, year) {
+        return new Date(year, monthIdx + 1, 0).getDate();
+      }
+
+      // Generate a cute default sheet so the user can start immediately
+      function createDefaultState() {
+        return {
+          currentSheetIndex: 0,
+          sheets: [
+            {
+              id: 'sheet-' + Date.now(),
+              title: 'did i cry today?',
+              legend: [
+                { id: 'c1', color: '#E3D1F4', label: 'cried a little' },
+                { id: 'c2', color: '#F7B8C8', label: 'full breakdown' },
+                { id: 'c3', color: '#C8EEDB', label: 'no tears!' },
+                { id: 'c4', color: '#FFE0B5', label: 'happy tears' }
+              ],
+              // cells map: "m-d" (0-indexed month, 1-indexed day) -> color hex string
+              cells: {}
+            }
+          ],
+          notif: {
+            enabled: false,
+            time: '21:00',
+            lastNotifiedDate: ''
+          }
+        };
+      }
+
+      // Load state from localStorage safely
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createDefaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.sheets) || parsed.sheets.length === 0) {
+            return createDefaultState();
+          }
+          if (!parsed.notif) {
+            parsed.notif = { enabled: false, time: '21:00', lastNotifiedDate: '' };
+          }
+          return parsed;
+        } catch (err) {
+          console.warn('Could not load state, using defaults:', err);
+          return createDefaultState();
+        }
+      }
+
+      // App Runtime State
+      let state = loadState();
+      let activeColor = state.sheets[state.currentSheetIndex]?.legend[0]?.color || '#E3D1F4';
+      let isEraser = false;
+      let hasUnsavedChanges = false;
+      let zoomScale = 1.0; // 0.7 to 1.8
+      let modalMode = 'create'; // 'create' or 'rename'
+      let toastTimer = null;
+
+      // DOM References
+      const yearSubtitle = document.getElementById('yearSubtitle');
+      const sheetTitleEl = document.getElementById('sheetTitle');
+      const sheetIndexEl = document.getElementById('sheetIndex');
+      const sheetStatsEl = document.getElementById('sheetStats');
+      const prevSheetBtn = document.getElementById('prevSheetBtn');
+      const nextSheetBtn = document.getElementById('nextSheetBtn');
+      const deleteSheetBtn = document.getElementById('deleteSheetBtn');
+      const editTitleBtn = document.getElementById('editTitleBtn');
+      const newSheetBtn = document.getElementById('newSheetBtn');
+
+      const legendList = document.getElementById('legendList');
+      const eraserBtn = document.getElementById('eraserBtn');
+      const addLegendBtn = document.getElementById('addLegendBtn');
+      const addLegendForm = document.getElementById('addLegendForm');
+      const newSwatchColor = document.getElementById('newSwatchColor');
+      const newSwatchLabel = document.getElementById('newSwatchLabel');
+      const pastelPresets = document.getElementById('pastelPresets');
+      const saveNewSwatchBtn = document.getElementById('saveNewSwatchBtn');
+      const cancelNewSwatchBtn = document.getElementById('cancelNewSwatchBtn');
+
+      const pixelGrid = document.getElementById('pixelGrid');
+      const zoomOutBtn = document.getElementById('zoomOutBtn');
+      const zoomInBtn = document.getElementById('zoomInBtn');
+      const zoomResetBtn = document.getElementById('zoomResetBtn');
+      const zoomLabel = document.getElementById('zoomLabel');
+
+      const unsavedBadge = document.getElementById('unsavedBadge');
+      const updateBtn = document.getElementById('updateBtn');
+      const toast = document.getElementById('toast');
+      const toastIcon = document.getElementById('toastIcon');
+      const toastMsg = document.getElementById('toastMsg');
+
+      // Modals
+      const sheetModal = document.getElementById('sheetModal');
+      const sheetModalTitle = document.getElementById('sheetModalTitle');
+      const sheetModalInput = document.getElementById('sheetModalInput');
+      const sheetModalCancel = document.getElementById('sheetModalCancel');
+      const sheetModalSave = document.getElementById('sheetModalSave');
+
+      const deleteModal = document.getElementById('deleteModal');
+      const deleteModalDesc = document.getElementById('deleteModalDesc');
+      const deleteCancelBtn = document.getElementById('deleteCancelBtn');
+      const deleteConfirmBtn = document.getElementById('deleteConfirmBtn');
+
+      const openNotifBtn = document.getElementById('openNotifBtn');
+      const notifActiveDot = document.getElementById('notifActiveDot');
+      const notifModal = document.getElementById('notifModal');
+      const closeNotifBtn = document.getElementById('closeNotifBtn');
+      const notifEnabledToggle = document.getElementById('notifEnabledToggle');
+      const notifTimeInput = document.getElementById('notifTimeInput');
+      const notifPermBadge = document.getElementById('notifPermBadge');
+      const testNotifBtn = document.getElementById('testNotifBtn');
+      const downloadIcsBtn = document.getElementById('downloadIcsBtn');
+      const saveNotifBtn = document.getElementById('saveNotifBtn');
+
+      // Helper: Current sheet
+      function getCurrentSheet() {
+        return state.sheets[state.currentSheetIndex];
+      }
+
+      // Helper: Toast feedback
+      function showToast(message, icon = '✨') {
+        clearTimeout(toastTimer);
+        toastIcon.textContent = icon;
+        toastMsg.textContent = message;
+        toast.classList.remove('hidden', 'toast-exit');
+        toast.classList.add('toast-enter');
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('toast-enter');
+          toast.classList.add('toast-exit');
+          setTimeout(() => toast.classList.add('hidden'), 220);
+        }, 2000);
+      }
+
+      // Helper: Mark unsaved changes
+      function markUnsaved(flag = true) {
+        hasUnsavedChanges = flag;
+        if (hasUnsavedChanges) {
+          unsavedBadge.classList.remove('opacity-0', 'translate-y-2');
+          unsavedBadge.classList.add('opacity-100', 'translate-y-0');
+        } else {
+          unsavedBadge.classList.add('opacity-0', 'translate-y-2');
+          unsavedBadge.classList.remove('opacity-100', 'translate-y-0');
+        }
+      }
+
+      // Save all state to localStorage
+      function saveToStorage(showConfirmation = true) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          markUnsaved(false);
+          updateNotifIndicator();
+          if (showConfirmation) showToast('Saved!', '💖');
+        } catch (err) {
+          showToast('Storage full or blocked', '⚠️');
+        }
+      }
+
+      // Update zoom CSS variable
+      function applyZoom() {
+        zoomScale = Math.max(0.7, Math.min(1.8, Math.round(zoomScale * 10) / 10));
+        const baseCell = 28;
+        const size = Math.round(baseCell * zoomScale);
+        document.documentElement.style.setProperty('--cell-size', size + 'px');
+        zoomLabel.textContent = Math.round(zoomScale * 100) + '%';
+      }
+
+      // Render pastel preset dots in the "+ Color" form
+      function renderPastelPresets() {
+        pastelPresets.innerHTML = '';
+        PASTEL_PRESETS.forEach(hex => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-5 h-5 rounded-full border border-plum/15 hover:scale-110 transition';
+          btn.style.backgroundColor = hex;
+          btn.addEventListener('click', () => {
+            newSwatchColor.value = hex;
+          });
+          pastelPresets.appendChild(btn);
+        });
+      }
+
+      // Render Legend Swatches
+      function renderLegend() {
+        const sheet = getCurrentSheet();
+        legendList.innerHTML = '';
+
+        // Eraser button active state
+        if (isEraser) {
+          eraserBtn.className = 'h-8 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1 transition active:scale-95 bg-plum border-plum text-white shadow-sm';
+        } else {
+          eraserBtn.className = 'h-8 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1 transition active:scale-95 bg-blush border-plum/15 text-plum hover:bg-plum-soft/60';
+        }
+
+        sheet.legend.forEach((item, idx) => {
+          const isSelected = !isEraser && activeColor === item.color;
+          const pill = document.createElement('div');
+          pill.className =
+            'flex items-center gap-1.5 pl-1.5 pr-1 py-1 rounded-2xl border transition cursor-pointer select-none ' +
+            (isSelected
+              ? 'bg-plum-soft/70 border-plum ring-2 ring-plum/20 shadow-sm'
+              : 'bg-blush/80 border-plum/10 hover:border-plum/30');
+
+          // Color circle
+          const swatch = document.createElement('button');
+          swatch.type = 'button';
+          swatch.className = 'w-5 h-5 rounded-full border border-plum/15 shrink-0 transition active:scale-90';
+          swatch.style.backgroundColor = item.color;
+          swatch.title = 'Select color';
+          pill.appendChild(swatch);
+
+          // Inline editable label
+          const labelInput = document.createElement('input');
+          labelInput.type = 'text';
+          labelInput.value = item.label;
+          labelInput.maxLength = 26;
+          labelInput.className =
+            'bg-transparent text-xs font-bold text-plum focus:outline-none focus:bg-white/90 focus:px-1.5 rounded-md w-auto min-w-[60px] max-w-[130px] cursor-text';
+          labelInput.style.width = Math.max(6, item.label.length + 1) + 'ch';
+          labelInput.addEventListener('click', (e) => {
+            e.stopPropagation();
+            isEraser = false;
+            activeColor = item.color;
+            renderLegend();
+          });
+          labelInput.addEventListener('input', (e) => {
+            item.label = e.target.value;
+            labelInput.style.width = Math.max(6, item.label.length + 1) + 'ch';
+            markUnsaved(true);
+          });
+          pill.appendChild(labelInput);
+
+          // Delete swatch button (keep at least 1)
+          if (sheet.legend.length > 1) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.innerHTML = '×';
+            delBtn.title = 'Remove color';
+            delBtn.className = 'w-5 h-5 rounded-full text-plum-muted hover:text-rose-500 hover:bg-rose-50 text-xs font-bold flex items-center justify-center shrink-0 transition';
+            delBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              sheet.legend.splice(idx, 1);
+              if (activeColor === item.color && sheet.legend.length > 0) {
+                activeColor = sheet.legend[0].color;
+              }
+              markUnsaved(true);
+              renderLegend();
+            });
+            pill.appendChild(delBtn);
+          }
+
+          // Clicking the pill selects that brush color
+          pill.addEventListener('click', () => {
+            isEraser = false;
+            activeColor = item.color;
+            renderLegend();
+          });
+
+          legendList.appendChild(pill);
+        });
+      }
+
+      // Render the 1-31 (vertical) x Jan-Dec (horizontal) pixel grid
+      function renderGrid() {
+        const sheet = getCurrentSheet();
+        const todayMonth = TODAY.getMonth();
+        const todayDay = TODAY.getDate();
+
+        const table = document.createElement('table');
+        table.className = 'border-separate';
+        table.style.borderSpacing = '4px';
+
+        // Header row (Months Jan-Dec)
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+
+        const cornerTh = document.createElement('th');
+        cornerTh.className = 'sticky-corner text-[10px] font-bold text-plum-muted/80 px-1 py-1 text-center rounded-lg';
+        cornerTh.textContent = 'Day';
+        headRow.appendChild(cornerTh);
+
+        MONTHS.forEach((m, mIdx) => {
+          const th = document.createElement('th');
+          const isThisMonth = mIdx === todayMonth;
+          th.className =
+            'sticky-month text-[11px] font-display font-bold px-0.5 py-1 text-center rounded-lg ' +
+            (isThisMonth ? 'text-plum bg-plum-soft/60' : 'text-plum-muted');
+          th.textContent = m;
+          headRow.appendChild(th);
+        });
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        // Body rows (Days 1 to 31)
+        const tbody = document.createElement('tbody');
+        for (let day = 1; day <= 31; day++) {
+          const tr = document.createElement('tr');
+
+          // Sticky day number label
+          const dayTh = document.createElement('th');
+          const isThisDay = day === todayDay;
+          dayTh.className =
+            'sticky-day text-[11px] font-bold tabular-nums px-1.5 py-0.5 text-right rounded-lg ' +
+            (isThisDay ? 'text-plum' : 'text-plum-muted/90');
+          dayTh.textContent = day;
+          tr.appendChild(dayTh);
+
+          for (let mIdx = 0; mIdx < 12; mIdx++) {
+            const td = document.createElement('td');
+            const maxDays = getDaysInMonth(mIdx, CURRENT_YEAR);
+            const cellBtn = document.createElement('button');
+            cellBtn.type = 'button';
+
+            if (day > maxDays) {
+              cellBtn.className = 'pixel-cell invalid-cell block';
+              cellBtn.disabled = true;
+              cellBtn.setAttribute('aria-label', `${MONTHS[mIdx]} ${day} invalid date`);
+            } else {
+              const key = `${mIdx}-${day}`;
+              const color = sheet.cells[key];
+              const isToday = mIdx === todayMonth && day === todayDay;
+              cellBtn.className = 'pixel-cell block' + (color ? ' filled' : '') + (isToday ? ' today-ring' : '');
+              if (color) cellBtn.style.backgroundColor = color;
+              cellBtn.setAttribute('aria-label', `${MONTHS[mIdx]} ${day}`);
+
+              cellBtn.addEventListener('click', () => {
+                if (isEraser) {
+                  if (sheet.cells[key]) {
+                    delete sheet.cells[key];
+                    cellBtn.style.backgroundColor = '';
+                    cellBtn.classList.remove('filled');
+                    markUnsaved(true);
+                    updateSheetStats();
+                  }
+                } else {
+                  // Tap same color again to clear it!
+                  if (sheet.cells[key] === activeColor) {
+                    delete sheet.cells[key];
+                    cellBtn.style.backgroundColor = '';
+                    cellBtn.classList.remove('filled');
+                  } else {
+                    sheet.cells[key] = activeColor;
+                    cellBtn.style.backgroundColor = activeColor;
+                    cellBtn.classList.add('filled');
+                  }
+                  markUnsaved(true);
+                  updateSheetStats();
+                }
+              });
+            }
+
+            td.appendChild(cellBtn);
+            tr.appendChild(td);
+          }
+
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+
+        pixelGrid.innerHTML = '';
+        pixelGrid.appendChild(table);
+      }
+
+      // Update logged day count
+      function updateSheetStats() {
+        const sheet = getCurrentSheet();
+        const count = Object.keys(sheet.cells).length;
+        sheetStatsEl.textContent = `${count} ${count === 1 ? 'day' : 'days'} logged`;
+      }
+
+      // Full UI Render
+      function renderAll() {
+        const sheet = getCurrentSheet();
+        yearSubtitle.textContent = `${CURRENT_YEAR} • Year in Pixels`;
+        sheetTitleEl.textContent = sheet.title;
+        sheetIndexEl.textContent = `${state.currentSheetIndex + 1} / ${state.sheets.length}`;
+        prevSheetBtn.disabled = state.currentSheetIndex <= 0;
+        nextSheetBtn.disabled = state.currentSheetIndex >= state.sheets.length - 1;
+
+        // Ensure active color belongs to current sheet or fallback
+        if (!sheet.legend.some(l => l.color === activeColor)) {
+          activeColor = sheet.legend[0]?.color || '#E3D1F4';
+        }
+
+        updateSheetStats();
+        renderLegend();
+        renderGrid();
+        updateNotifIndicator();
+      }
+
+      // --- Event Listeners: Navigation & Sheet Management ---
+      prevSheetBtn.addEventListener('click', () => {
+        if (state.currentSheetIndex > 0) {
+          state.currentSheetIndex--;
+          isEraser = false;
+          renderAll();
+        }
+      });
+
+      nextSheetBtn.addEventListener('click', () => {
+        if (state.currentSheetIndex < state.sheets.length - 1) {
+          state.currentSheetIndex++;
+          isEraser = false;
+          renderAll();
+        }
+      });
+
+      // Open New Sheet modal
+      newSheetBtn.addEventListener('click', () => {
+        modalMode = 'create';
+        sheetModalTitle.textContent = 'New Tracking Sheet';
+        sheetModalSave.textContent = 'Create Sheet';
+        sheetModalInput.value = '';
+        sheetModal.classList.remove('hidden');
+        setTimeout(() => sheetModalInput.focus(), 80);
+      });
+
+      // Open Rename modal
+      editTitleBtn.addEventListener('click', () => {
+        modalMode = 'rename';
+        sheetModalTitle.textContent = 'Rename Sheet';
+        sheetModalSave.textContent = 'Save Name';
+        sheetModalInput.value = getCurrentSheet().title;
+        sheetModal.classList.remove('hidden');
+        setTimeout(() => sheetModalInput.focus(), 80);
+      });
+
+      // Idea chips in modal
+      document.querySelectorAll('.idea-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          sheetModalInput.value = chip.textContent;
+          sheetModalInput.focus();
+        });
+      });
+
+      sheetModalCancel.addEventListener('click', () => sheetModal.classList.add('hidden'));
+      sheetModalSave.addEventListener('click', () => {
+        const title = sheetModalInput.value.trim();
+        if (!title) {
+          sheetModalInput.focus();
+          return;
+        }
+        if (modalMode === 'create') {
+          const newSheet = {
+            id: 'sheet-' + Date.now(),
+            title,
+            legend: [
+              { id: 'c1-' + Date.now(), color: '#C8EEDB', label: 'great' },
+              { id: 'c2-' + Date.now(), color: '#FFE0B5', label: 'okay' },
+              { id: 'c3-' + Date.now(), color: '#F7B8C8', label: 'rough' }
+            ],
+            cells: {}
+          };
+          state.sheets.push(newSheet);
+          state.currentSheetIndex = state.sheets.length - 1;
+          activeColor = newSheet.legend[0].color;
+          isEraser = false;
+          showToast('New sheet created!', '🌸');
+        } else {
+          getCurrentSheet().title = title;
+          showToast('Sheet renamed!', '✏️');
+        }
+        sheetModal.classList.add('hidden');
+        markUnsaved(true);
+        renderAll();
+      });
+
+      sheetModalInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') sheetModalSave.click();
+        if (e.key === 'Escape') sheetModal.classList.add('hidden');
+      });
+
+      // Delete sheet modal
+      deleteSheetBtn.addEventListener('click', () => {
+        if (state.sheets.length <= 1) {
+          showToast('Keep at least one sheet!', '💜');
+          return;
+        }
+        deleteModalDesc.textContent = `Delete "${getCurrentSheet().title}" and all its colored pixels?`;
+        deleteModal.classList.remove('hidden');
+      });
+
+      deleteCancelBtn.addEventListener('click', () => deleteModal.classList.add('hidden'));
+      deleteConfirmBtn.addEventListener('click', () => {
+        state.sheets.splice(state.currentSheetIndex, 1);
+        if (state.currentSheetIndex >= state.sheets.length) {
+          state.currentSheetIndex = state.sheets.length - 1;
+        }
+        deleteModal.classList.add('hidden');
+        markUnsaved(true);
+        renderAll();
+        showToast('Sheet deleted', '🗑️');
+      });
+
+      // --- Event Listeners: Legend & Eraser ---
+      eraserBtn.addEventListener('click', () => {
+        isEraser = !isEraser;
+        renderLegend();
+      });
+
+      addLegendBtn.addEventListener('click', () => {
+        addLegendForm.classList.toggle('hidden');
+        if (!addLegendForm.classList.contains('hidden')) {
+          newSwatchLabel.focus();
+        }
+      });
+
+      cancelNewSwatchBtn.addEventListener('click', () => {
+        addLegendForm.classList.add('hidden');
+        newSwatchLabel.value = '';
+      });
+
+      saveNewSwatchBtn.addEventListener('click', () => {
+        const label = newSwatchLabel.value.trim() || 'new mood';
+        const color = newSwatchColor.value;
+        const sheet = getCurrentSheet();
+        sheet.legend.push({
+          id: 'c-' + Date.now(),
+          color,
+          label
+        });
+        activeColor = color;
+        isEraser = false;
+        newSwatchLabel.value = '';
+        addLegendForm.classList.add('hidden');
+        markUnsaved(true);
+        renderLegend();
+      });
+
+      newSwatchLabel.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveNewSwatchBtn.click();
+      });
+
+      // --- Event Listeners: Zoom Controls ---
+      zoomInBtn.addEventListener('click', () => {
+        zoomScale += 0.2;
+        applyZoom();
+      });
+      zoomOutBtn.addEventListener('click', () => {
+        zoomScale -= 0.2;
+        applyZoom();
+      });
+      zoomResetBtn.addEventListener('click', () => {
+        zoomScale = 1.0;
+        applyZoom();
+      });
+
+      // --- Event Listeners: Update / Save Button ---
+      updateBtn.addEventListener('click', () => saveToStorage(true));
+
+      // --- Daily Notifications Logic ---
+      function updateNotifIndicator() {
+        if (state.notif.enabled) {
+          notifActiveDot.classList.remove('hidden');
+        } else {
+          notifActiveDot.classList.add('hidden');
+        }
+      }
+
+      function updatePermissionBadge() {
+        if (!('Notification' in window)) {
+          notifPermBadge.textContent = 'Not supported in this browser';
+          notifPermBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-600';
+          return;
+        }
+        const p = Notification.permission;
+        if (p === 'granted') {
+          notifPermBadge.textContent = 'Permission: Allowed ✓';
+          notifPermBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700';
+        } else if (p === 'denied') {
+          notifPermBadge.textContent = 'Permission: Blocked';
+          notifPermBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-600';
+        } else {
+          notifPermBadge.textContent = 'Permission: Ask when enabled';
+          notifPermBadge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-blush text-plum-muted';
+        }
+      }
+
+      function fireBrowserNotification(title, body) {
+        if (!('Notification' in window)) return;
+        if (Notification.permission === 'granted') {
+          try {
+            new Notification(title, { body });
+          } catch (e) {
+            showToast(body, '🔔');
+          }
+        }
+      }
+
+      openNotifBtn.addEventListener('click', () => {
+        notifEnabledToggle.checked = !!state.notif.enabled;
+        notifTimeInput.value = state.notif.time || '21:00';
+        updatePermissionBadge();
+        notifModal.classList.remove('hidden');
+      });
+
+      closeNotifBtn.addEventListener('click', () => notifModal.classList.add('hidden'));
+
+      testNotifBtn.addEventListener('click', async () => {
+        if (!('Notification' in window)) {
+          showToast('Notifications not supported here — use .ics!', '📅');
+          return;
+        }
+        let perm = Notification.permission;
+        if (perm !== 'granted') {
+          perm = await Notification.requestPermission();
+          updatePermissionBadge();
+        }
+        if (perm === 'granted') {
+          fireBrowserNotification('Pixel Tracker ✨', `Hey! Time to log "${getCurrentSheet().title}" 💖`);
+          showToast('Test notification sent!', '🔔');
+        } else {
+          showToast('Notifications blocked — try the .ics alarm!', '⚠️');
+        }
+      });
+
+      saveNotifBtn.addEventListener('click', async () => {
+        state.notif.enabled = notifEnabledToggle.checked;
+        state.notif.time = notifTimeInput.value || '21:00';
+
+        if (state.notif.enabled && 'Notification' in window && Notification.permission === 'default') {
+          await Notification.requestPermission();
+          updatePermissionBadge();
+        }
+
+        saveToStorage(false);
+        notifModal.classList.add('hidden');
+        showToast(state.notif.enabled ? `Reminder set for ${state.notif.time}` : 'Reminders paused', '🔔');
+      });
+
+      // Generate & download repeating daily .ics calendar alarm
+      downloadIcsBtn.addEventListener('click', () => {
+        const timeStr = notifTimeInput.value || '21:00';
+        const [hh, mm] = timeStr.split(':').map(n => String(n).padStart(2, '0'));
+        const pad = n => String(n).padStart(2, '0');
+        const y = TODAY.getFullYear();
+        const m = pad(TODAY.getMonth() + 1);
+        const d = pad(TODAY.getDate());
+        const dtStart = `${y}${m}${d}T${hh}${mm}00`;
+        const sheetName = getCurrentSheet().title.replace(/[\r\n,;]/g, ' ');
+
+        const icsContent = [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'PRODID:-//Pixel Tracker//Daily Reminder//EN',
+          'BEGIN:VEVENT',
+          `UID:pixel-tracker-${Date.now()}@local`,
+          `DTSTAMP:${y}${m}${d}T${hh}${mm}00Z`,
+          `DTSTART:${dtStart}`,
+          'RRULE:FREQ=DAILY',
+          `SUMMARY:Log your Pixel Tracker (${sheetName})`,
+          'DESCRIPTION:Time to tap your pixel for today! Keep your streak cute and glowing.',
+          'BEGIN:VALARM',
+          'TRIGGER:-PT0M',
+          'ACTION:DISPLAY',
+          'DESCRIPTION:Pixel Tracker daily check-in!',
+          'END:VALARM',
+          'END:VEVENT',
+          'END:VCALENDAR'
+        ].join('\r\n');
+
+        const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'pixel-tracker-daily-alarm.ics';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Calendar alarm downloaded!', '📅');
+      });
+
+      // Lightweight interval checker (every 30s) while app is open
+      setInterval(() => {
+        if (!state.notif.enabled) return;
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const currentTime = `${hh}:${mm}`;
+        const todayStr = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+
+        if (currentTime === state.notif.time && state.notif.lastNotifiedDate !== todayStr) {
+          const todayKey = `${now.getMonth()}-${now.getDate()}`;
+          const isLoggedToday = state.sheets.some(s => !!s.cells[todayKey]);
+          if (!isLoggedToday) {
+            state.notif.lastNotifiedDate = todayStr;
+            saveToStorage(false);
+            fireBrowserNotification(
+              'Pixel Tracker Check-in ✨',
+              `You haven't logged today yet! Tap "${getCurrentSheet().title}" 💖`
+            );
+          }
+        }
+      }, 30000);
+
+      // Initialize app
+      renderPastelPresets();
+      applyZoom();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
